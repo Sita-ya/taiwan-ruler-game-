@@ -363,6 +363,8 @@
     lastVidProj = Proj.handleVid($('#pjs'), M, lastVidProj);
   }
   let lastVidProj;
+  // 投影模式下點某一組 → 放大；放大時點任一處 → 收起
+  Proj.onSpot = n => { if (projMode && M && own()) ST('spot', n || null); };
   // 上方工具列在平板上可能換成兩行：記下它的高度，讓左右兩欄固定在工具列正下方
   const setTopH = () => { const t = $('.ctrl-top'); if (t) document.documentElement.style.setProperty('--topH', t.offsetHeight + 'px'); };
   const refit = () => { Proj.fit($('#pjs')); fitPreview(); setTopH(); };

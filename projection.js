@@ -68,6 +68,15 @@
     if (!P.openVideo(t.dataset.openvideo)) A.alert('瀏覽器擋下了新視窗：請在網址列右邊允許「彈出式視窗」後再按一次。');
   });
 
+  /* 點投影畫面上的某一組 → 放大；放大時點任一處 → 回到總覽。
+     P.onSpot 由「投影模式」（teacher.js）和「獨立投影視窗」（projector.js）設定；控制台的小預覽不會觸發。 */
+  P.onSpot = null;
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-spot],[data-unspot]');
+    if (!t || !P.onSpot || t.closest('.pv-box')) return;
+    P.onSpot(t.dataset.spot ? +t.dataset.spot : 0);
+  });
+
   /* 共用元件 */
   const askBar = text => text ? `<div class="pj-ask"><span class="pj-ask-tag">❓ 想一想</span><span class="pj-ask-text">${br(text)}</span></div>` : '';
   const subLine = text => text ? `<div class="pj-sub">${br(text)}</div>` : '';
@@ -110,7 +119,8 @@
         return `<div class="pj pj-search ${enter}"><h1 class="pj-h">${esc(sd.title)}</h1>${subLine(sl.sub)}${steps}
           <div class="pj-status">${gl.map(n => { const st = A.status(step, grp(n)), cc = asg(n); return `<div class="pj-s ${st}" ${cc ? `style="--cc:${C.countries[cc].color}"` : ''}>${cc ? A.flag(cc, 'pj-flag') : ''}<b>第 ${n} 組</b><span>${cc ? A.cname(cc) : ''}</span><em>${A.statusLabel[st]}</em></div>`; }).join('')}</div>${askBar(sl.ask)}</div>`;
       }
-      if (id === 'round1' || id === 'store' || id === 'round2') return collection(gl, grp, asg, id, sl, enter);
+      if (id === 'round2') return compareOverview(gl, grp, asg, sl, enter);
+      if (id === 'round1' || id === 'store') return collection(gl, grp, asg, id, sl, enter);
       if (id === 'numberline') return numberLine(M, gl, grp, asg, prev, enter);
       // poster
       return `<div class="pj pj-poster ${enter}"><h1 class="pj-h">比較海報完成！</h1>${subLine(sl.sub)}
@@ -210,9 +220,32 @@
         }
         inner += `<div class="cl-foot"><span>必需品 ${fmt(r.needsTotal)} 元${r.extrasTotal ? `＋額外 ${fmt(r.extrasTotal)} 元` : ''}</span><span class="cl-left ${r.remaining <= 0 ? 'zero' : ''}">剩 <b>${fmt(r.remaining)}</b> 元</span></div>`;
       }
-      return `<div class="cl-card" style="--cc:${c.color}"><div class="cl-head">${A.flag(cc, 'cl-flag')}<b>第 ${n} 組・${c.name}</b><span>預算 台幣 ${fmt(budget)} 元</span></div>${inner}</div>`;
+      return `<div class="cl-card" style="--cc:${c.color}" data-spot="${n}"><div class="cl-head">${A.flag(cc, 'cl-flag')}<b>第 ${n} 組・${c.name}</b><span>預算 台幣 ${fmt(budget)} 元</span></div>${inner}</div>`;
     }).join('');
     return `<div class="pj cl ${enter} ${sl.ask ? 'has-ask' : ''}"><h1 class="pj-h cl-h">${title}</h1>${sl.sub ? `<div class="cl-sub">${br(sl.sub)}</div>` : ''}<div class="cl-grid ${list.length <= 4 ? 'two' : ''}">${cards}</div>${askBar(sl.ask)}</div>`;
+  }
+
+  /* 第二回合：各組「兩回合比較表」總覽（和學生平板上的比較表同樣內容，縮小並排）。點一組 → 放大（上台發表）；放大後點任一處 → 回到總覽 */
+  function compareOverview(gl, grp, asg, sl, enter) {
+    const list = gl.filter(asg);
+    const col = (cc, rd, budget, label) => {
+      if (!rd || !rd.checkedOut) return `<div class="cp-col"><div class="cp-ch">${label}<span>台幣 ${fmt(budget)} 元</span></div><div class="cp-wait">🛒 採買中…</div></div>`;
+      const r = A.calcRound(cc, rd, budget);
+      const lines = r.lines.map(l => l.state === 'buy'
+        ? `<li><span>${l.cat.icon} ${esc(l.opt.name)}</span><b>${fmt(l.price)}</b></li>`
+        : `<li class="skip"><span>${l.cat.icon} ✗ 買不起／放棄</span><b></b></li>`).join('');
+      const ex = r.extras.map(e => `${e.item.icon}${e.qty > 1 ? '×' + e.qty : ''}`).join(' ');
+      return `<div class="cp-col"><div class="cp-ch">${label}<span>台幣 ${fmt(budget)} 元</span></div><ul class="cp-lines">${lines}</ul>
+        <div class="cp-ex">＋ ${ex || '（沒有額外的東西）'}</div>
+        <div class="cp-foot">花 ${fmt(r.total)}・剩 <b class="${r.remaining <= 0 ? 'zero' : ''}">${fmt(r.remaining)}</b> 元</div></div>`;
+    };
+    const cards = list.map(n => {
+      const cc = asg(n), c = C.countries[cc], g = grp(n);
+      return `<div class="cp-card" style="--cc:${c.color}" data-spot="${n}"><div class="cl-head">${A.flag(cc, 'cl-flag')}<b>第 ${n} 組・${c.name}</b><span>🔍 點我放大</span></div>
+        <div class="cp-cols">${col(cc, g.r1, A.budget(cc, 1), '第一回合：及格線')}${col(cc, g.r2, C.wbLineTWD, '第二回合：3 美元')}</div></div>`;
+    }).join('');
+    return `<div class="pj cl cp ${enter} ${sl.ask ? 'has-ask' : ''}"><h1 class="pj-h cl-h">第二回合：各組的兩回合比較表</h1>${sl.sub ? `<div class="cl-sub">${br(sl.sub)}</div>` : ''}
+      <div class="cp-grid ${list.length <= 4 ? 'two' : ''}">${cards}</div>${askBar(sl.ask)}</div>`;
   }
 
   /* 上台發表：把某一組的明細表放大 */
@@ -221,8 +254,8 @@
     const r1 = g.r1 || {};
     const col1 = `<div class="sp-col"><h2>第一回合：用${c.name}的及格線（台幣 ${fmt(c.daily)} 元）</h2>${r1.checkedOut ? A.receiptTable(cc, r1, c.daily, { noExtras: A.sid(step) === 'round1' && !r1.storeDone }) : '<div class="cl-wait">還沒結帳</div>'}</div>`;
     const col2 = A.atOrAfter(step, 'round2') ? `<div class="sp-col"><h2>第二回合：用每天 3 美元（約台幣 ${C.wbLineTWD} 元）</h2>${(g.r2 || {}).checkedOut ? A.receiptTable(cc, g.r2, C.wbLineTWD) : '<div class="cl-wait">還沒結帳</div>'}</div>` : '';
-    return `<div class="pj sp ${enter}" style="--cc:${c.color}"><div class="sp-head">📣 第 ${n} 組上台發表　${A.flag(cc, 'sp-flag')}<b>${c.name}</b></div>
-      <div class="sp-cols ${col2 ? 'two' : ''}">${col1}${col2}</div>${col2 ? '<div class="sp-q">比一比：哪一次買得比較多？為什麼？</div>' : ''}</div>`;
+    return `<div class="pj sp ${enter}" style="--cc:${c.color}" data-unspot="1"><div class="sp-head">📣 第 ${n} 組上台發表　${A.flag(cc, 'sp-flag')}<b>${c.name}</b></div>
+      <div class="sp-cols ${col2 ? 'two' : ''}">${col1}${col2}</div>${col2 ? '<div class="sp-q">比一比：哪一次買得比較多？為什麼？</div>' : ''}<div class="sp-back">👆 點任一處，回到各組總覽</div></div>`;
   }
 
   /* 第一回合買完必需品後還剩多少錢（還沒結帳回傳 null） */

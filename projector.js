@@ -1,4 +1,4 @@
-/* 獨立投影視窗：只讀取房間資料並顯示，不寫入、不控制 */
+/* 獨立投影視窗：讀取房間資料並顯示；唯一的操作是「點某一組放大／點一下收起」，不能換頁 */
 (function () {
   const stage = document.getElementById('pjs'), fsBtn = document.getElementById('fsBtn');
   const code = new URLSearchParams(location.search).get('room');
@@ -18,7 +18,10 @@
   }
   const onFs = () => { fsBtn.classList.toggle('hidden', !!fsEl()); fit(); };
   fsBtn.addEventListener('click', e => { e.stopPropagation(); toggleFs(); });
-  document.addEventListener('dblclick', toggleFs);
+  // 連點兩下切換全螢幕；但在「點一組放大／點一下收起」的地方不算（避免快速點兩下就跳出全螢幕）
+  document.addEventListener('dblclick', e => { if (e.target.closest && e.target.closest('[data-spot],[data-unspot]')) return; toggleFs(); });
+  // 唯一可以在投影視窗做的操作：點某一組放大、點一下收起（寫入 state/spot；只有開房間的這台電腦有權限）
+  Proj.onSpot = n => { if (/^\d{4}$/.test(code || '')) DB.set(`rooms/${code}/state/spot`, n || null).catch(() => {}); };
   document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') toggleFs(); });
   document.addEventListener('fullscreenchange', onFs);
   document.addEventListener('webkitfullscreenchange', onFs);
