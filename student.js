@@ -104,22 +104,24 @@
     if (id === 'lobby') body = viewLobby();
     else if (kind === 'video') look = '🎬 一起看影片';
     else if (kind === 'videoIntro') look = '🎬 等一下要一起看影片';
-    else if (id === 'discover') look = '✍️ 學習怎麼寫「我的大發現」';
-    else if (kind === 'intro') look = '老師正在說明任務，聽完再開始喔';
+    else if (id === 'showcase') look = '🖼 看看大螢幕上各組的海報';
+    else if (kind === 'intro' && id !== 'discover') look = '老師正在說明任務，聽完再開始喔';   // discover＝拍照上傳頁，不蓋
     else if (id === 'card' && (S.sub || 0) >= 1) look = '🗺 看看各組的國家在世界地圖的哪裡';
     else if (kind === 'videoSum' || id === 'numberline') look = '';
     else if (!cc) body = wait('等待老師抽籤分配國家…', '⏳');
     else if (id === 'card') body = viewCard(cc);
     else if (id === 'search') {
       const ans = G.ans || {};
-      if (ans.ok && noticeLeft('search') <= 0) look = `✔ 答對了！一天約 ${fmt(C.countries[cc].daily)} 元，這就是第一回合的預算`;
+      if (ans.ok && noticeLeft('search') <= 0) look = `✔ 答對了！一天約台幣 ${fmt(C.countries[cc].daily)} 元，這就是第一回合的預算`;
       else body = viewSearch(cc);
     }
     else if (id === 'round1' || id === 'store' || id === 'round2') body = viewShop(cc, id);
+    else if (id === 'discover') body = viewUpload(cc);
     else if (id === 'poster') { if (noticeLeft('poster', C.studentPosterSeconds || 20) <= 0) look = '📄 老師要說明海報怎麼完成'; else body = viewPoster(cc); }
     else look = '';
     if (look !== null) { root.innerHTML = lookUpHTML(look); updateFs(); return; }
     root.innerHTML = head + `<div class="stage">${body}</div>`;
+    if (id === 'discover' && cc) A.mountPoster($('#upPoster'), A.posterHTML(cc, N, G), Math.min(window.innerWidth - 40, 360));
     if (id === 'poster' && cc) A.mountPoster($('#posterBox'), A.posterHTML(cc, N, G), Math.min(window.innerWidth - 40, 640));
     const inp = $('#ans'); if (inp) { inp.value = draft; }
     updateFs();
@@ -291,6 +293,30 @@
     return h;
   }
 
+  /* ----- 我的大發現：拍照上傳（照片會放進海報的大發現框） ----- */
+  let uploading = false;
+  function viewUpload(cc) {
+    const has = A.isPhoto(G.photo);
+    return `<div class="up-view"><h2>✍️ 我的大發現</h2>
+      <p class="up-tip">把小組寫好的「我的大發現」放在桌上，拍清楚整張紙，照片就會放進海報裡。</p>
+      ${uploading ? '<p class="big-p">⏳ 上傳中，請稍等…</p>'
+        : `<div class="up-btns"><button class="btn primary big" data-act="photoCam">📷 ${has ? '重新拍照' : '拍照上傳'}</button><button class="btn big" data-act="photoLib">🖼 從相簿選</button></div>`}
+      ${has ? `<p class="up-tip">✅ 已上傳！這是你們的大發現：</p><img class="up-photo" src="${G.photo}" alt=""><div class="up-btns"><button class="btn ghost" data-act="photoDel">🗑 刪除照片</button></div>` : ''}
+      <p class="up-tip">海報預覽：</p><div id="upPoster" class="poster-preview"></div></div>`;
+  }
+  async function onPhoto(file) {
+    if (!file) return;
+    uploading = true; render();
+    try {
+      const data = await A.shrinkPhoto(file, 1200);
+      if (!A.isPhoto(data)) throw new Error('照片格式不對');
+      await W('photo', data);
+      A.toast('上傳成功！照片已放進海報');
+    } catch (e) { console.error(e); A.alert('上傳失敗，請再拍一次。<br><small>' + esc(e.message || e) + '</small>'); }
+    uploading = false; render();
+  }
+  ['photoCamIn', 'photoLibIn'].forEach(idn => { const el = document.getElementById(idn); if (el) el.addEventListener('change', () => { const f = el.files && el.files[0]; el.value = ''; onPhoto(f); }); });
+
   /* ----- 步驟 7：海報 ----- */
   function viewPoster(cc) {
     return `<div class="poster-view"><h2>📄 我們的比較海報</h2><div id="posterBox" class="poster-preview"></div>
@@ -333,6 +359,10 @@
       return;
     }
     if (act === 'startR2') return W('r2/started', true);
+    // 拍照上傳：選檔視窗要在點擊當下打開（file input 放在畫面重畫範圍外，重畫也不會中斷選照片）
+    if (act === 'photoCam') { $('#photoCamIn').click(); return; }
+    if (act === 'photoLib') { $('#photoLibIn').click(); return; }
+    if (act === 'photoDel') { if (await A.confirm('要刪除這張照片嗎？刪除後可以重新拍。', '刪除', '取消')) await W('photo', null); return; }
     const round = +d.r, rd = G['r' + round] || {};
     const budget = A.budget(cc, round);
     if (act === 'pick' || act === 'skip') {

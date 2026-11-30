@@ -122,7 +122,7 @@
   const maxSub = () => Proj.maxSub(M);
   const joinedCount = () => gl().filter(n => grp(n).uid).length;
   const sid = () => A.sid(state().step);
-  const allDone = () => { const s = state().step; return ['search', 'round1', 'store', 'round2'].includes(A.sid(s)) && gl().every(n => App.status(s, grp(n)) === 'done'); };
+  const allDone = () => { const s = state().step; return ['search', 'round1', 'store', 'round2', 'discover'].includes(A.sid(s)) && gl().every(n => App.status(s, grp(n)) === 'done'); };
   let lastPv = null, lastProj = null;   // 上一次畫的 {step, sub}，用來判斷要不要播動畫
   const mark = () => Proj.mark(M);
 
@@ -328,10 +328,10 @@
     const joined = !!g.uid;
     return `<div class="gcard ${st} ${joined ? '' : 'offline'}" ${cc ? `style="--cc:${C.countries[cc].color}"` : ''}>
       <div class="g-top"><b>第 ${n} 組</b> ${cc ? A.flag(cc, 'chip-flag') + A.cname(cc) : '<span class="muted">未分配</span>'}</div>
-      <div class="g-st"><span class="dot ${joined ? 'on' : ''}"></span>${joined ? '已連線' : '未加入'}　<span class="chip-st ${st}">${st === 'na' ? '—' : App.statusLabel[st]}</span>${s.frozen && s.frozen[n] ? ' 🔒' : ''}${s.fs && joined ? (g.fs ? ' <span class="fs-ok">⛶ 全螢幕</span>' : ' <span class="fs-no">⚠ 未全螢幕</span>') : ''}</div>
+      <div class="g-st"><span class="dot ${joined ? 'on' : ''}"></span>${joined ? '已連線' : '未加入'}　<span class="chip-st ${st}">${st === 'na' ? '—' : App.statusLabel[st]}</span>${s.frozen && s.frozen[n] ? ' 🔒' : ''}${s.fs && joined ? (g.fs ? ' <span class="fs-ok">⛶ 全螢幕</span>' : ' <span class="fs-no">⚠ 未全螢幕</span>') : ''}${A.atOrAfter(s.step, 'poster') && cc ? (A.isPhoto(g.photo) ? ' <span class="fs-ok">📷 已上傳</span>' : ' <span class="muted">📷 未上傳</span>') : ''}</div>
       <div class="g-btns"><button class="btn sm" data-act="kick" data-n="${n}" ${joined ? '' : 'disabled'}>踢出</button>
         <button class="btn sm" data-act="freeze" data-n="${n}">${s.frozen && s.frozen[n] ? '解鎖' : '鎖定'}</button>
-        <button class="btn sm" data-act="redo" data-n="${n}" data-r="1">重做第1回合</button><button class="btn sm" data-act="redo" data-n="${n}" data-r="2">重做第2回合</button></div></div>`;
+        <button class="btn sm" data-act="redo" data-n="${n}" data-r="1">重做第1回合</button><button class="btn sm" data-act="redo" data-n="${n}" data-r="2">重做第2回合</button>${A.isPhoto(g.photo) ? `<button class="btn sm" data-act="delPhoto" data-n="${n}">刪除大發現照片</button>` : ''}</div></div>`;
   }
 
   /* ----- 海報總覽 ----- */
@@ -446,11 +446,12 @@
       return A.toast('已套用設定');
     }
     if (act === 'kick') { if (await A.confirm(`要把第 ${d.n} 組踢出嗎？它的進度會保留，可用另一台平板重新加入。`, '踢出')) { await DB.set(`rooms/${CODE}/groups/${d.n}/uid`, null); A.toast('已踢出'); } return; }
+    if (act === 'delPhoto') { if (await A.confirm(`要刪除第 ${d.n} 組上傳的「我的大發現」照片嗎？刪除後學生可以重新上傳。`, '刪除')) await DB.set(`rooms/${CODE}/groups/${d.n}/photo`, null); return; }
     if (act === 'freeze') return ST('frozen/' + d.n, (state().frozen && state().frozen[d.n]) ? null : true);
     if (act === 'redo') { if (await A.confirm(`要清除第 ${d.n} 組的「第${d.r}回合」採買紀錄，讓他們重新採買嗎？`, '清除重做')) { await DB.remove(`rooms/${CODE}/groups/${d.n}/r${d.r}`); } return; }
     if (act === 'restart') {
       if (!(await A.confirm('重新開始會清空所有組別的作答，並回到大廳。確定嗎？', '重新開始'))) return;
-      for (const n of gl()) { await DB.update(`rooms/${CODE}/groups/${n}`, { ans: null, r1: null, r2: null }); }
+      for (const n of gl()) { await DB.update(`rooms/${CODE}/groups/${n}`, { ans: null, r1: null, r2: null, photo: null }); }
       await DB.update(`rooms/${CODE}/state`, { step: 0, sub: 0, paused: false, assign: null, frozen: null });
     }
   });

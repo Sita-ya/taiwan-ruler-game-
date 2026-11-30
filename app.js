@@ -67,6 +67,7 @@
     if (id === 'round1') return r1.checkedOut ? 'done' : (r1.cart ? 'doing' : 'todo');
     if (id === 'store') return r1.storeDone ? 'done' : (r1.checkedOut ? 'doing' : 'todo');
     if (id === 'round2') return r2.storeDone ? 'done' : ((r2.started || r2.cart || r2.checkedOut) ? 'doing' : 'todo');
+    if (id === 'discover') return App.isPhoto(g.photo) ? 'done' : 'todo';   // 大發現照片上傳了沒
     return 'na';
   };
   App.statusLabel = { todo: '未開始', doing: '進行中', done: '已完成', na: '' };
@@ -113,10 +114,31 @@
         <div class="p-col"><h3>第一回合：用${c.name}的及格線（台幣 ${App.fmt(c.daily)} 元）</h3>${App.receiptTable(cc, g.r1, c.daily)}</div>
         <div class="p-col"><h3>第二回合：用每天 3 美元（約台幣 ${C.wbLineTWD} 元）</h3>${App.receiptTable(cc, g.r2, C.wbLineTWD)}</div>
       </div>
-      <div class="p-box"><div class="p-guide"><b>我的大發現</b>（請貼上小組手寫的大發現）<br>可以這樣寫：在＿＿（國家），一天的及格線大約是台幣＿＿元。用每天 3 美元（約台幣 ${C.wbLineTWD} 元），我們買得到＿＿，買不到＿＿。<br>我們發現＿＿，因為＿＿。（寫出一個數字、一個比較、一個原因）</div></div>
+      ${App.isPhoto(g.photo)
+        ? `<div class="p-box has-photo"><div class="p-photo-h">我的大發現</div><img class="p-photo" src="${g.photo}" alt="我的大發現"></div>`
+        : `<div class="p-box"><div class="p-guide"><b>我的大發現</b>（寫好後用平板拍照上傳，照片會放在這裡）<br>可以這樣寫：在＿＿（國家），一天的及格線大約是台幣＿＿元。用每天 3 美元（約台幣 ${C.wbLineTWD} 元），我們買得到＿＿，買不到＿＿。<br>我們發現＿＿，因為＿＿。（寫出一個數字、一個比較、一個原因）</div></div>`}
       <div class="p-foot">國家資料來源：${App.esc(c.source)}。物價來源：Numbeo 各國平均物價（2026 年 11 月）。${App.esc(C.rateDate)}。${App.esc(C.rateNote)}</div>
     </div>`;
   };
+  /* 學生上傳的「我的大發現」照片：只接受壓縮後的 JPEG 資料（data URL），其他內容一律不顯示 */
+  App.isPhoto = p => typeof p === 'string' && p.length < 1500000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p);
+  /* 把照片縮小、壓縮成 JPEG（最長邊 maxSide 像素），回傳 data URL。手機照片幾 MB → 約 100～200 KB */
+  App.shrinkPhoto = (file, maxSide) => new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      try {
+        const s = Math.min(1, (maxSide || 1200) / Math.max(img.naturalWidth, img.naturalHeight));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.naturalWidth * s); cv.height = Math.round(img.naturalHeight * s);
+        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+        let q = 0.72, out = cv.toDataURL('image/jpeg', q);
+        while (out.length > 400000 && q > 0.4) { q -= 0.1; out = cv.toDataURL('image/jpeg', q); }
+        res(out);
+      } catch (e) { rej(e); } finally { URL.revokeObjectURL(url); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('讀不到這張照片')); };
+    img.src = url;
+  });
   App.PW = 1123; App.PH = 1587;
   App.mountPoster = (el, html, width) => {
     const s = width / App.PW;

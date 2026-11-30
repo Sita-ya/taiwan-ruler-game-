@@ -120,14 +120,15 @@
           <div class="pj-status">${gl.map(n => { const st = A.status(step, grp(n)), cc = asg(n); return `<div class="pj-s ${st}" ${cc ? `style="--cc:${C.countries[cc].color}"` : ''}>${cc ? A.flag(cc, 'pj-flag') : ''}<b>第 ${n} 組</b><span>${cc ? A.cname(cc) : ''}</span><em>${A.statusLabel[st]}</em></div>`; }).join('')}</div>${askBar(sl.ask)}</div>`;
       }
       if (id === 'round2') return compareOverview(gl, grp, asg, sl, enter);
+      if (id === 'showcase') return posterWall(gl, grp, asg, sl, enter);
       if (id === 'round1' || id === 'store') return collection(gl, grp, asg, id, sl, enter);
       if (id === 'numberline') return numberLine(M, gl, grp, asg, prev, enter);
       // poster
       return `<div class="pj pj-poster ${enter}"><h1 class="pj-h">比較海報完成！</h1>${subLine(sl.sub)}
         <div class="pj-chips">${gl.map(n => { const cc = asg(n); return `<div class="pj-chip" ${cc ? `style="--cc:${C.countries[cc].color}"` : ''}>${cc ? A.flag(cc, 'chip-flag') : ''}第 ${n} 組 ${cc ? A.cname(cc) : ''} 📄</div>`; }).join('')}</div>
         <div class="pj-boxes"><div class="pj-box"><div class="pj-box-h">📄 海報上要有：</div>${pointsBox(sl.points, sl.point)}${sl.example ? `<div class="pj-example">${br(sl.example)}</div>` : ''}</div>
-        ${(sl.next || []).length ? `<div class="pj-box pj-nextbox"><div class="pj-box-h">🔑 下一節發表的通關密碼</div><ol>${sl.next.map(x => `<li>${br(x)}</li>`).join('')}</ol></div>` : ''}</div>
-        <p class="pj-note">下一節課要正式發表，請貼上手寫的「我的大發現」。</p>${askBar(sl.ask)}</div>`;
+        ${(sl.next || []).length ? `<div class="pj-box pj-nextbox"><div class="pj-box-h">🔑 上台發表的通關密碼</div><ol>${sl.next.map(x => `<li>${br(x)}</li>`).join('')}</ol></div>` : ''}</div>
+        <p class="pj-note">寫好「我的大發現」後，用平板拍照上傳，照片會放進海報裡。</p>${askBar(sl.ask)}</div>`;
     }
   };
 
@@ -248,9 +249,26 @@
       <div class="cp-grid ${list.length <= 4 ? 'two' : ''}">${cards}</div>${askBar(sl.ask)}</div>`;
   }
 
+  /* 縮小的 A3 海報（寬 w 像素） */
+  const miniPoster = (cc, n, g, w) => { const s = w / A.PW; return `<div class="pw-frame" style="width:${w}px;height:${Math.round(A.PH * s)}px"><div class="pw-scale" style="transform:scale(${s})">${A.posterHTML(cc, n, g)}</div></div>`; };
+  /* 最後一頁：各組海報總覽（排成一列）。點一張 → 放大；放大後點任一處 → 回到總覽 */
+  function posterWall(gl, grp, asg, sl, enter) {
+    const list = gl.filter(asg), k = Math.max(1, list.length), gap = 22;
+    const w = Math.floor(Math.min((1780 - gap * (k - 1)) / k - 8, 700 * A.PW / A.PH));   // 寬度限制（扣掉邊框）或高度（約 700px）限制，取小的
+    const cards = list.map(n => { const cc = asg(n), g = grp(n), c = C.countries[cc];
+      return `<div class="pw-card" data-spot="${n}" style="--cc:${c.color}">${miniPoster(cc, n, g, w)}<div class="pw-cap">${A.flag(cc, 'chip-flag')}第 ${n} 組・${c.name}${A.isPhoto(g.photo) ? '' : '<small>（大發現未上傳）</small>'}</div></div>`; }).join('');
+    return `<div class="pj pw ${enter} ${sl.ask ? 'has-ask' : ''}"><h1 class="pj-h">${esc(sl.title || '各組的比較海報')}</h1>${subLine(sl.sub)}
+      <div class="pw-row" style="gap:${gap}px">${cards}</div>${askBar(sl.ask)}</div>`;
+  }
+
   /* 上台發表：把某一組的明細表放大 */
   function spotlight(M, n, step, enter) {
     const cc = M.state.assign[n], c = C.countries[cc], g = (M.groups && M.groups[n]) || {};
+    // 海報總覽頁：放大的是整張海報（左）＋大發現照片（右，有上傳才顯示）
+    if (A.sid(step) === 'showcase') {
+      const photo = A.isPhoto(g.photo) ? `<div class="pw-big-photo"><div class="pw-bp-h">✍️ 我們的大發現</div><img src="${g.photo}" alt=""></div>` : '';
+      return `<div class="pj sp pw-sp ${enter}" style="--cc:${c.color}" data-unspot="1"><div class="pw-sp-body">${miniPoster(cc, n, g, 690)}${photo}</div><div class="sp-back">👆 點任一處，回到海報總覽</div></div>`;
+    }
     const r1 = g.r1 || {};
     const col1 = `<div class="sp-col"><h2>第一回合：用${c.name}的及格線（台幣 ${fmt(c.daily)} 元）</h2>${r1.checkedOut ? A.receiptTable(cc, r1, c.daily, { noExtras: A.sid(step) === 'round1' && !r1.storeDone }) : '<div class="cl-wait">還沒結帳</div>'}</div>`;
     const col2 = A.atOrAfter(step, 'round2') ? `<div class="sp-col"><h2>第二回合：用每天 3 美元（約台幣 ${C.wbLineTWD} 元）</h2>${(g.r2 || {}).checkedOut ? A.receiptTable(cc, g.r2, C.wbLineTWD) : '<div class="cl-wait">還沒結帳</div>'}</div>` : '';
